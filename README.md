@@ -1,24 +1,14 @@
 # Gym Workload
 
-REST microservice built with Java 21 and Spring Boot. It totals training minutes by trainer, year, and month. [Gym CRM](https://github.com/sofiamontieldev/gym-crm) sends session additions and cancellations over HTTP. Workload stores the totals in an in-memory H2 database and applies each change only once when CRM retries a request.
+Workload totals training minutes and hours by trainer, year, and month. In task2, it consumes class additions, cancellations, trainer profiles, report queries, and snapshots from ActiveMQ Classic. The Workload MySQL schema is shared across replicas. See the [JMS contract](docs/messaging-contract.md).
 
 ## Run with Docker
 
-### With Gym CRM and Eureka
+From the sibling `gym-crm` checkout, follow its messaging operations guide to configure `.env` and start both Workload consumers.
 
-Use Docker with Compose v2 or later and PowerShell 7. Place `gym-workload` and `gym-crm` side by side. From **gym-crm**, create the environment file and keys using the [Gym CRM setup instructions](https://github.com/sofiamontieldev/gym-crm#run-with-docker-compose), then start the stack.
+    docker compose --profile task2 up --build -d --wait --scale gym-workload=2 main-task2
 
-```powershell
-docker compose --profile task2 up --build -d --wait main-task2
-```
-
-Compose builds the `gym-workload:1.0` image and starts CRM, MySQL, and Eureka alongside Workload. Workload registers with Eureka as `gym-workload`. Port 18082 on the host maps to port 8082 in the container.
-
-- [Health](http://localhost:18082/actuator/health) returns HTTP `200` with status `UP` when the application is running.
-- [Swagger UI](http://localhost:18082/swagger-ui/index.html) and [OpenAPI JSON](http://localhost:18082/v3/api-docs) show the API contract.
-- In the [Eureka dashboard](http://localhost:18761), wait for **GYM-CRM** and **GYM-WORKLOAD** to appear as `UP`.
-
-After starting or restarting Workload, use CRM's rebuild endpoint to load the schedule. Report requests return HTTP `503` until the schedule is loaded, even after the health endpoint returns `UP`. [Schedule loading instructions](https://github.com/sofiamontieldev/gym-crm#3-load-the-schedule-into-workload).
+Use the protected CRM rebuild endpoint to initialize a new Workload database. Before the first snapshot, CRM report requests return 503. The shared projection survives consumer restarts. Query it through the authenticated CRM API. The integrated consumers use JMS and their business HTTP routes are disabled.
 
 ### Workload container only
 
@@ -26,10 +16,10 @@ From **gym-workload**, build and run the image with the `dev` profile to check h
 
 ```bash
 docker build -t gym-workload:1.0 .
-docker run --rm --name gym-workload-local -p 127.0.0.1:18082:8082 -e SPRING_PROFILES_ACTIVE=dev -e SERVER_ADDRESS=0.0.0.0 gym-workload:1.0
+docker run --rm --name gym-workload-local -p 127.0.0.1:8082:8082 -e SPRING_PROFILES_ACTIVE=dev -e SERVER_ADDRESS=0.0.0.0 gym-workload:1.0
 ```
 
-Open the [health endpoint](http://127.0.0.1:18082/actuator/health) and [Swagger UI](http://127.0.0.1:18082/swagger-ui/index.html). If port 18082 is in use, choose another host port and update the URLs. Press Ctrl+C to stop the container.
+Open the [health endpoint](http://127.0.0.1:8082/actuator/health) and [Swagger UI](http://127.0.0.1:8082/swagger-ui/index.html). If port 8082 is in use, choose another host port and update the URLs. Press Ctrl+C to stop the container.
 
 ### Without Docker
 
@@ -61,16 +51,33 @@ Invoke-RestMethod $reportUrl -Headers @{ Authorization = "Bearer $($trainerLogin
 
 The first report shows 45 minutes and 0.75 hours. Once Workload applies the cancellation, the total drops to 0 minutes because the test session was the only one that month.
 
-## Internal API
+## Standalone development API
 
-These routes require `Authorization: Bearer <service JWT>`. CRM signs the token with RS256. The issuer and subject are `gym-crm`, the audience is `gym-workload`, and the scope grants permission for the operation. Use the user token from CRM login when calling CRM. To call Workload directly outside Compose, set `WORKLOAD_JWT_PUBLIC_KEY_FILE` to the PEM file for the key that verifies the service token.
+These routes require `Authorization: Bearer <service JWT>`. Supply an RS256 token from a development issuer. The issuer and subject are `gym-crm`, the audience is `gym-workload`, and the scope grants permission for the operation. Use the user token from CRM login when calling CRM. To call Workload directly outside Compose, set `WORKLOAD_JWT_PUBLIC_KEY_FILE` to the PEM file for the key that verifies the service token.
 
 | Method and path | Scope | Success |
 | --- | --- | --- |
 | `POST /api/v1/trainer-workload-changes` | `workload.write` | `200` with the result of the addition or cancellation. |
 | `GET /api/v1/reports/trainers/{trainerUsername}/workload` | `workload.read` | `200` with the trainer's report. |
 | `PUT /api/v1/trainers/{trainerUsername}/workload-profile` | `workload.write` | `201` when creating a profile or `200` when the profile already exists. Empty response body. |
-| `POST /api/v1/trainer-workload-snapshots` | `workload.rebuild` | `200` with an empty body. Replaces the workload data in memory with the supplied schedule. |
+| `POST /api/v1/trainer-workload-snapshots` | `workload.rebuild` | `200` with an empty body. Replaces the workload projection with the supplied schedule. |
+
+### Generate a service JWT for local tests
+
+From `gym-workload` in PowerShell with JDK 21, issue a 30-minute `workload.read` token and copy it to the clipboard. The first run creates a local RSA key pair under your Windows profile.
+
+```powershell
+java .\tools\IssueDevServiceJwt.java | Set-Clipboard
+```
+
+Configure the standalone container once using the image built above. If `gym-workload-local` is already running, stop it first with `docker stop gym-workload-local`. This resets its in-memory test data.
+
+```powershell
+$publicKey = Join-Path $env:LOCALAPPDATA 'GymWorkload\dev-jwt\public.pem'
+docker run --rm -d --name gym-workload-local -p 127.0.0.1:8082:8082 -e SPRING_PROFILES_ACTIVE=dev -e SERVER_ADDRESS=0.0.0.0 -e WORKLOAD_JWT_PUBLIC_KEY_FILE=/run/workload-public.pem --mount "type=bind,source=$publicKey,target=/run/workload-public.pem,readonly" gym-workload:1.0
+```
+
+Send the token in `Authorization: Bearer <token>`. When it expires, run the `java` command again. It reuses the same key while Workload keeps running. Keep the signing key private and use it only for local tests. A report for a trainer absent from this instance returns `404`.
 
 ### Add or cancel a session
 

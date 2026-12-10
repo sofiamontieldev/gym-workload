@@ -11,7 +11,11 @@ build/
 .env
 .env.*
 !.env.example
-/docs/
+/docs/*
+!/docs/messaging-contract.md
+/scripts/*
+/tools/*
+!/tools/IssueDevServiceJwt.java
 
 # IntelliJ IDEA
 .idea/
