@@ -148,10 +148,13 @@ class WorkloadApiIntegrationTest {
     @Test
     void validatesRequestsAndControlsErrors() throws Exception {
         report("11").andExpect(status().isNotFound());
-        report("13").andExpect(status().isBadRequest());
+        report("13").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("month"));
         mvc.perform(get(REPORT).param("month", "11").header("Authorization", token("workload.read")))
                 .andExpect(status().isBadRequest());
-        send(UUID.randomUUID(), change(1, 0, "2026-11-12", "ADD")).andExpect(status().isBadRequest());
+        send(UUID.randomUUID(), change(1, 0, "2026-11-12", "ADD")).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("Training duration must be at least 1 minute."))
+                .andExpect(jsonPath("$.errors[0].field").value("trainingDuration"));
         send(UUID.randomUUID(), change(1, 15, "2026-11-12", "OTHER")).andExpect(status().isBadRequest());
         mvc.perform(post(CHANGES).contentType(MediaType.APPLICATION_JSON)
                 .header("Authorization", token("workload.write")).content("{}")).andExpect(status().isBadRequest());
