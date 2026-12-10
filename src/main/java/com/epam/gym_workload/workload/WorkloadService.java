@@ -47,7 +47,16 @@ public class WorkloadService {
 
     @Transactional
     public ChangeResult apply(UUID operationId, Change change) {
+        return apply(operationId, change, null);
+    }
+
+    @Transactional
+    public ChangeResult apply(UUID operationId, Change change, Long sequence) {
         store.lockProjection();
+        if (covered(sequence)) {
+            return new ChangeResult(change.trainingId(), change.actionType(), ChangeOutcome.ALREADY_APPLIED,
+                    0, "This request was included in the snapshot.");
+        }
         String fingerprint = fingerprint(change);
         var applied = store.fingerprint(operationId);
         if (applied.isPresent()) {
@@ -89,6 +98,9 @@ public class WorkloadService {
         }
 
         store.recordChange(operationId, incoming.id(), fingerprint);
+        if (sequence != null) {
+            store.advanceSequence(sequence);
+        }
         log.info("Workload action={} operationId={} trainingId={} result=processed",
                 change.actionType(), operationId, incoming.id());
         if (changeInMinutes == 0) {
@@ -102,7 +114,7 @@ public class WorkloadService {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Report find(String username, Integer year, Integer month) {
         if (year == null && month != null) {
-            throw new IllegalArgumentException("year is required when month is specified");
+            throw new ReportYearRequiredException();
         }
         if (requireInitialSnapshot && !store.snapshotLoaded()) {
             throw new WorkloadNotReadyException();
@@ -124,7 +136,15 @@ public class WorkloadService {
 
     @Transactional
     public boolean updateProfile(String username, Profile profile) {
+        return updateProfile(username, profile, null);
+    }
+
+    @Transactional
+    public boolean updateProfile(String username, Profile profile, Long sequence) {
         store.lockProjection();
+        if (covered(sequence)) {
+            return false;
+        }
         var prior = store.trainer(username);
         Trainer requested = toTrainer(username, profile);
         boolean created = prior.isEmpty();
@@ -133,14 +153,33 @@ public class WorkloadService {
         } else if (prior.get().revision() == requested.revision() && !prior.get().equals(requested)) {
             throw new WorkloadConflictException("Profile revision already used for different data");
         }
-        log.info("Workload action=profile revision={} result=processed", profile.revision());
+        if (sequence != null) {
+            store.advanceSequence(sequence);
+        }
         return created;
     }
 
     @Transactional
     public void replaceProjection(Snapshot snapshot) {
+        replaceProjection(snapshot, null, -1);
+    }
+
+    @Transactional
+    public void replaceProjection(Snapshot snapshot, UUID rebuildId, long cutoff) {
         validateSnapshot(snapshot);
         store.lockProjection();
+        if (rebuildId != null) {
+            var projection = store.projection();
+            if (rebuildId.toString().equals(projection.rebuildId()) && cutoff != projection.cutoff()) {
+                throw new WorkloadConflictException("Rebuild ID already used for a different cutoff");
+            }
+            if (cutoff == projection.cutoff()) {
+                return;
+            }
+            if (cutoff < projection.cutoff() || cutoff < projection.latestSequence()) {
+                throw new WorkloadConflictException("Snapshot cutoff precedes the current projection");
+            }
+        }
         store.clearProjection();
         snapshot.trainers().forEach(trainer ->
                 store.saveTrainer(toTrainer(trainer.trainerUsername(), trainer.profile())));
@@ -149,9 +188,13 @@ public class WorkloadService {
                     training.trainingDate(), training.trainingDuration(), false));
             store.adjustMonth(training.trainerUsername(), training.trainingDate(), training.trainingDuration());
         });
-        store.markSnapshotLoaded();
+        store.markSnapshotLoaded(cutoff, rebuildId);
         log.info("Workload action=rebuild result=applied trainers={} trainings={}",
                 snapshot.trainers().size(), snapshot.trainings().size());
+    }
+
+    private boolean covered(Long sequence) {
+        return sequence != null && sequence <= store.projection().cutoff();
     }
 
     private static void validateSnapshot(Snapshot snapshot) {

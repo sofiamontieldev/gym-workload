@@ -36,17 +36,34 @@ class WorkloadStore {
                 "select snapshot_loaded from workload_lock where id = 1", Boolean.class));
     }
 
-    void markSnapshotLoaded() {
-        jdbc.update("update workload_lock set snapshot_loaded = true where id = 1");
+    Projection projection() {
+        return jdbc.queryForObject("""
+                select snapshot_cutoff, snapshot_id, latest_sequence from workload_lock where id = 1
+                """, (row, number) -> new Projection(row.getLong(1), row.getString(2), row.getLong(3)));
+    }
+
+    void markSnapshotLoaded(long cutoff, UUID rebuildId) {
+        jdbc.update("""
+                update workload_lock set snapshot_loaded = true, snapshot_cutoff = ?, snapshot_id = ?,
+                    latest_sequence = ? where id = 1
+                """, cutoff, rebuildId == null ? null : rebuildId.toString(), Math.max(0, cutoff));
+    }
+
+    void advanceSequence(long sequence) {
+        jdbc.update("update workload_lock set latest_sequence = ? where id = 1 and latest_sequence < ?",
+                sequence, sequence);
+    }
+
+    record Projection(long cutoff, String rebuildId, long latestSequence) {
     }
 
     Optional<String> fingerprint(UUID operationId) {
         return jdbc.query("select payload_hash from workload_change where operation_id = ?",
-                (row, number) -> row.getString(1), operationId).stream().findFirst();
+                (row, number) -> row.getString(1), operationId.toString()).stream().findFirst();
     }
 
     void recordChange(UUID operationId, long trainingId, String fingerprint) {
-        jdbc.update("insert into workload_change values (?, ?, ?)", operationId, trainingId, fingerprint);
+        jdbc.update("insert into workload_change values (?, ?, ?)", operationId.toString(), trainingId, fingerprint);
     }
 
     Optional<Trainer> trainer(String username) {
@@ -57,8 +74,14 @@ class WorkloadStore {
     }
 
     void saveTrainer(Trainer trainer) {
-        jdbc.update("merge into workload_trainer key (username) values (?, ?, ?, ?, ?)",
-                trainer.username(), trainer.firstName(), trainer.lastName(), trainer.active(), trainer.revision());
+        int updated = jdbc.update("""
+                update workload_trainer set first_name = ?, last_name = ?, active = ?, revision = ?
+                where username = ?
+                """, trainer.firstName(), trainer.lastName(), trainer.active(), trainer.revision(), trainer.username());
+        if (updated == 0) {
+            jdbc.update("insert into workload_trainer values (?, ?, ?, ?, ?)",
+                    trainer.username(), trainer.firstName(), trainer.lastName(), trainer.active(), trainer.revision());
+        }
     }
 
     Optional<Workout> workout(long trainingId) {

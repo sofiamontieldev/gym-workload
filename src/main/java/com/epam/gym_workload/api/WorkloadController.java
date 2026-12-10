@@ -15,6 +15,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -28,6 +29,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.UUID;
 
 @RestController
+@ConditionalOnProperty(name = "gym.workload.http.enabled", matchIfMissing = true, havingValue = "true")
 @SecurityRequirement(name = "serviceJwt")
 public class WorkloadController {
 
@@ -53,9 +55,12 @@ public class WorkloadController {
     @ApiResponse(responseCode = "404", description = "Trainer workload not found")
     @ApiResponse(responseCode = "503", description = "Workload is waiting for the training schedule from CRM")
     public Report find(
-            @PathVariable @NotBlank @Size(max = 255) String trainerUsername,
-            @RequestParam(required = false) @Min(1) @Max(9999) Integer year,
-            @RequestParam(required = false) @Min(1) @Max(12) Integer month) {
+            @PathVariable @NotBlank(message = "Enter a trainer username.")
+            @Size(max = 255, message = "The trainer username must contain no more than 255 characters.") String trainerUsername,
+            @RequestParam(required = false) @Min(value = 1, message = "Choose a year between 1 and 9999.")
+            @Max(value = 9999, message = "Choose a year between 1 and 9999.") Integer year,
+            @RequestParam(required = false) @Min(value = 1, message = "Choose a month between 1 and 12.")
+            @Max(value = 12, message = "Choose a month between 1 and 12.") Integer month) {
         return service.find(trainerUsername, year, month);
     }
 
@@ -64,7 +69,8 @@ public class WorkloadController {
     @ApiResponse(responseCode = "200", description = "Existing profile updated or revision already processed")
     @ApiResponse(responseCode = "201", description = "Profile created")
     public ResponseEntity<Void> updateProfile(
-            @PathVariable @NotBlank @Size(max = 255) String trainerUsername,
+            @PathVariable @NotBlank(message = "Enter a trainer username.")
+            @Size(max = 255, message = "The trainer username must contain no more than 255 characters.") String trainerUsername,
             @Valid @RequestBody Profile profile) {
         boolean created = service.updateProfile(trainerUsername, profile);
         return ResponseEntity.status(created ? HttpStatus.CREATED : HttpStatus.OK).build();

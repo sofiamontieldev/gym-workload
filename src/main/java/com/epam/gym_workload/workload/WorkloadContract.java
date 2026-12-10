@@ -21,14 +21,19 @@ public final class WorkloadContract {
     }
 
     public record Change(
-            @NotNull @Positive Long trainingId,
-            @NotBlank @Size(max = 255) String trainerUsername,
-            @NotBlank @Size(max = 255) String trainerFirstName,
-            @NotBlank @Size(max = 255) String trainerLastName,
-            @NotNull Boolean isActive,
-            @NotNull LocalDate trainingDate,
-            @NotNull @Positive Integer trainingDuration,
-            @NotNull Action actionType) {
+            @NotNull(message = "Provide a training ID.")
+            @Positive(message = "The training ID must be positive.") Long trainingId,
+            @NotBlank(message = "Enter a trainer username.")
+            @Size(max = 255, message = "The trainer username must contain no more than 255 characters.") String trainerUsername,
+            @NotBlank(message = "Enter the first name of the trainer.")
+            @Size(max = 255, message = "The first name must contain no more than 255 characters.") String trainerFirstName,
+            @NotBlank(message = "Enter the last name of the trainer.")
+            @Size(max = 255, message = "The last name must contain no more than 255 characters.") String trainerLastName,
+            @NotNull(message = "Indicate whether the trainer is active.") Boolean isActive,
+            @NotNull(message = "Choose a date for the class.") LocalDate trainingDate,
+            @NotNull(message = "Enter the training duration in minutes.")
+            @Positive(message = "Training duration must be at least 1 minute.") Integer trainingDuration,
+            @NotNull(message = "Choose whether to add or cancel the class.") Action actionType) {
     }
 
     public enum ChangeOutcome {
@@ -40,27 +45,36 @@ public final class WorkloadContract {
     }
 
     public record Profile(
-            @NotBlank @Size(max = 255) String trainerFirstName,
-            @NotBlank @Size(max = 255) String trainerLastName,
-            @NotNull Boolean isActive,
-            @NotNull @PositiveOrZero Long revision) {
+            @NotBlank(message = "Enter the first name of the trainer.")
+            @Size(max = 255, message = "The first name must contain no more than 255 characters.") String trainerFirstName,
+            @NotBlank(message = "Enter the last name of the trainer.")
+            @Size(max = 255, message = "The last name must contain no more than 255 characters.") String trainerLastName,
+            @NotNull(message = "Indicate whether the trainer is active.") Boolean isActive,
+            @NotNull(message = "Provide a profile revision.")
+            @PositiveOrZero(message = "The profile revision must be zero or greater.") Long revision) {
     }
 
     public record SnapshotTrainer(
-            @NotBlank @Size(max = 255) String trainerUsername,
-            @NotNull @Valid Profile profile) {
+            @NotBlank(message = "Enter a trainer username.")
+            @Size(max = 255, message = "The trainer username must contain no more than 255 characters.") String trainerUsername,
+            @NotNull(message = "Provide the trainer profile.") @Valid Profile profile) {
     }
 
     public record SnapshotTraining(
-            @NotNull @Positive Long trainingId,
-            @NotBlank @Size(max = 255) String trainerUsername,
-            @NotNull LocalDate trainingDate,
-            @NotNull @Positive Integer trainingDuration) {
+            @NotNull(message = "Provide a training ID.")
+            @Positive(message = "The training ID must be positive.") Long trainingId,
+            @NotBlank(message = "Enter a trainer username.")
+            @Size(max = 255, message = "The trainer username must contain no more than 255 characters.") String trainerUsername,
+            @NotNull(message = "Choose a date for the class.") LocalDate trainingDate,
+            @NotNull(message = "Enter the training duration in minutes.")
+            @Positive(message = "Training duration must be at least 1 minute.") Integer trainingDuration) {
     }
 
     public record Snapshot(
-            @NotNull List<@NotNull @Valid SnapshotTrainer> trainers,
-            @NotNull List<@NotNull @Valid SnapshotTraining> trainings) {
+            @NotNull(message = "Provide the list of trainers.")
+            List<@NotNull(message = "Provide a trainer for this entry.") @Valid SnapshotTrainer> trainers,
+            @NotNull(message = "Provide the list of classes.")
+            List<@NotNull(message = "Provide a class for this entry.") @Valid SnapshotTraining> trainings) {
     }
 
     public record Report(
