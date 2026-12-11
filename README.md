@@ -1,12 +1,12 @@
 # Gym Workload
 
-Workload totals training minutes and hours by trainer, year, and month. In task2, it consumes class additions, cancellations, trainer profiles, report queries, and snapshots from ActiveMQ Classic. The Workload MySQL schema is shared across replicas. See the [JMS contract](docs/messaging-contract.md).
+Workload totals training minutes and hours by trainer, year, and month. In the Workload deployment, it consumes class additions, cancellations, trainer profiles, report queries, and snapshots from ActiveMQ Classic. The Workload MySQL schema is shared across replicas. See the [JMS contract](docs/messaging-contract.md).
 
 ## Run with Docker
 
-From the sibling `gym-crm` checkout, follow its messaging operations guide to configure `.env` and start both Workload consumers.
+From the sibling `gym-crm` checkout, follow its [messaging operations guide](../gym-crm/docs/messaging-operations.md#workload-with-two-consumers) to prepare the isolated Workload environment and start both Workload consumers.
 
-    docker compose --profile task2 up --build -d --wait --scale gym-workload=2 main-task2
+    docker compose --env-file data/gym-postman-workload.env -p gym-postman-workload -f compose.yaml -f compose.workload.yaml --profile workload up --build -d --wait --scale gym-workload=2 gym-crm-workload
 
 Use the protected CRM rebuild endpoint to initialize a new Workload database. Before the first snapshot, CRM report requests return 503. The shared projection survives consumer restarts. Query it through the authenticated CRM API. The integrated consumers use JMS and their business HTTP routes are disabled.
 
