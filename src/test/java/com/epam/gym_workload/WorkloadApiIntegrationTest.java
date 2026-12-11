@@ -184,7 +184,7 @@ class WorkloadApiIntegrationTest {
     void keepsLatestProfileAndRebuildsFromCurrentSessions() throws Exception {
         var path = "/api/v1/trainers/ana/workload-profile";
         var latest = """
-                {"trainerFirstName":"Ana","trainerLastName":"New","isActive":false,"revision":5}
+                {"trainerFirstName":"Ana","trainerLastName":"Mendoza","isActive":false,"revision":5}
                 """;
         mvc.perform(put(path).header("Authorization", token("workload.write"))
                 .contentType(MediaType.APPLICATION_JSON).content(latest)).andExpect(status().isCreated());
@@ -193,17 +193,17 @@ class WorkloadApiIntegrationTest {
         mvc.perform(put(path).header("Authorization", token("workload.write"))
                 .contentType(MediaType.APPLICATION_JSON).content(latest.replace("5", "3"))).andExpect(status().isOk());
         mvc.perform(put(path).header("Authorization", token("workload.write"))
-                .contentType(MediaType.APPLICATION_JSON).content(latest.replace("New", "Other"))).andExpect(status().isConflict());
+                .contentType(MediaType.APPLICATION_JSON).content(latest.replace("Mendoza", "Quintero"))).andExpect(status().isConflict());
         mvc.perform(put(path).header("Authorization", token("workload.write"))
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(latest.replace("\"revision\":5", "\"revision\":6").replace("New", "Updated")))
+                .content(latest.replace("\"revision\":5", "\"revision\":6").replace("Mendoza", "Salazar")))
                 .andExpect(status().isOk());
         send(UUID.randomUUID(), change(1, 45, "2026-11-12", "ADD")).andExpect(status().isOk());
-        report("11").andExpect(jsonPath("$.lastName").value("Updated"))
+        report("11").andExpect(jsonPath("$.lastName").value("Salazar"))
                 .andExpect(jsonPath("$.status").value("INACTIVE"));
         var snapshot = """
                 {"trainers":[{"trainerUsername":"ana","profile":{
-                    "trainerFirstName":"Ana","trainerLastName":"New","isActive":false,"revision":5}}],
+                    "trainerFirstName":"Ana","trainerLastName":"Mendoza","isActive":false,"revision":5}}],
                  "trainings":[{"trainingId":8,"trainerUsername":"ana",
                     "trainingDate":"2026-11-20","trainingDuration":30}]}
                 """;
@@ -233,7 +233,7 @@ class WorkloadApiIntegrationTest {
     private static String change(long id, int minutes, String date, String action) {
         return """
                 {"trainingId":%d,"trainerUsername":"ana","trainerFirstName":"Ana",
-                 "trainerLastName":"Old","isActive":true,"trainingDate":"%s",
+                 "trainerLastName":"Vargas","isActive":true,"trainingDate":"%s",
                  "trainingDuration":%d,"actionType":"%s"}
                 """.formatted(id, date, minutes, action);
     }

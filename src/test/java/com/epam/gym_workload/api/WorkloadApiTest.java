@@ -36,26 +36,26 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 class WorkloadApiTest {
 
-    private static final String ANA = "ana.rojas";
+    private static final String TRAINER_USERNAME = "ana.rojas";
     private final WorkloadService service = mock(WorkloadService.class);
     private final WorkloadController controller = new WorkloadController(service);
 
     @Test
     void exposesAnaResultsInStandaloneMode() {
         UUID operationId = UUID.randomUUID();
-        var change = new Change(12L, ANA, "Ana", "Rojas", true, LocalDate.of(2026, 10, 20), 45, Action.ADD);
+        var change = new Change(12L, TRAINER_USERNAME, "Ana", "Rojas", true, LocalDate.of(2026, 10, 20), 45, Action.ADD);
         var result = new ChangeResult(12, Action.ADD, ChangeOutcome.APPLIED, 45, "Applied");
         when(service.apply(operationId, change)).thenReturn(result);
         assertThat(controller.apply(operationId, change).getBody()).isEqualTo(result);
 
-        var report = new Report(ANA, "Ana", "Rojas", "ACTIVE", "MINUTES", List.of());
-        when(service.find(ANA, 2026, 10)).thenReturn(report);
-        assertThat(controller.find(ANA, 2026, 10)).isSameAs(report);
+        var report = new Report(TRAINER_USERNAME, "Ana", "Rojas", "ACTIVE", "MINUTES", List.of());
+        when(service.find(TRAINER_USERNAME, 2026, 10)).thenReturn(report);
+        assertThat(controller.find(TRAINER_USERNAME, 2026, 10)).isSameAs(report);
 
         var profile = new Profile("Ana", "Rojas", true, 1L);
-        when(service.updateProfile(ANA, profile)).thenReturn(true, false);
-        assertThat(controller.updateProfile(ANA, profile).getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        assertThat(controller.updateProfile(ANA, profile).getStatusCode()).isEqualTo(HttpStatus.OK);
+        when(service.updateProfile(TRAINER_USERNAME, profile)).thenReturn(true, false);
+        assertThat(controller.updateProfile(TRAINER_USERNAME, profile).getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(controller.updateProfile(TRAINER_USERNAME, profile).getStatusCode()).isEqualTo(HttpStatus.OK);
 
         var snapshot = new Snapshot(List.of(), List.of());
         assertThat(controller.rebuild(snapshot).getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -81,7 +81,7 @@ class WorkloadApiTest {
                 .andExpect(jsonPath("$.errors[0].code").value("TypeMismatch"))
                 .andExpect(jsonPath("$.errors[0].message").value("year could not be converted to its declared type."));
 
-        when(service.find(ANA, null, 10))
+        when(service.find(TRAINER_USERNAME, null, 10))
                 .thenThrow(new com.epam.gym_workload.workload.ReportYearRequiredException());
         mvc.perform(get(report).param("month", "10"))
                 .andExpect(status().isBadRequest())

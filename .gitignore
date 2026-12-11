@@ -1,4 +1,4 @@
-# Archivos generados y compilación
+# Generated files and build output
 HELP.md
 target/
 !**/src/main/**/target/
@@ -7,7 +7,7 @@ build/
 !**/src/main/**/build/
 !**/src/test/**/build/
 
-# Configuración local
+# Local configuration
 .env
 .env.*
 !.env.example
@@ -23,7 +23,7 @@ build/
 *.iml
 *.ipr
 
-# Eclipse y Spring Tool Suite
+# Eclipse and Spring Tool Suite
 .apt_generated
 .classpath
 .factorypath
