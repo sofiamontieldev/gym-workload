@@ -58,12 +58,20 @@ class WorkloadStore {
     }
 
     Optional<String> fingerprint(UUID operationId) {
-        return jdbc.query("select payload_hash from workload_change where operation_id = ?",
-                (row, number) -> row.getString(1), operationId.toString()).stream().findFirst();
+        return jdbc.query("""
+                select payload_hash from workload_change where operation_id = ?
+                union all
+                select payload_hash from workload_profile_operation where operation_id = ?
+                """, (row, number) -> row.getString(1), operationId.toString(), operationId.toString())
+                .stream().findFirst();
     }
 
     void recordChange(UUID operationId, long trainingId, String fingerprint) {
         jdbc.update("insert into workload_change values (?, ?, ?)", operationId.toString(), trainingId, fingerprint);
+    }
+
+    void recordProfile(UUID operationId, String fingerprint) {
+        jdbc.update("insert into workload_profile_operation values (?, ?)", operationId.toString(), fingerprint);
     }
 
     Optional<Trainer> trainer(String username) {
@@ -120,6 +128,7 @@ class WorkloadStore {
 
     void clearProjection() {
         jdbc.update("delete from workload_change");
+        jdbc.update("delete from workload_profile_operation");
         jdbc.update("delete from workload_month");
         jdbc.update("delete from workload_training");
         jdbc.update("delete from workload_trainer");

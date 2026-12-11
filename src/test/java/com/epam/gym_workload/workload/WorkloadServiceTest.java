@@ -33,8 +33,8 @@ import static org.mockito.Mockito.when;
 class WorkloadServiceTest {
 
     private static final LocalDate DATE = LocalDate.of(2026, 10, 20);
-    private static final String ANA = "ana.rojas";
-    private static final Trainer TRAINER = new Trainer(ANA, "Ana", "Rojas", true, 5);
+    private static final String TRAINER_USERNAME = "ana.rojas";
+    private static final Trainer TRAINER = new Trainer(TRAINER_USERNAME, "Ana", "Rojas", true, 5);
     private static final Profile PROFILE = new Profile("Ana", "Rojas", true, 5L);
     private final WorkloadStore store = mock(WorkloadStore.class);
     private final WorkloadService service = new WorkloadService(store, true);
@@ -47,8 +47,8 @@ class WorkloadServiceTest {
         assertThat(service.apply(id, change, 1L).changeInMinutes()).isEqualTo(45);
         var fingerprint = org.mockito.ArgumentCaptor.forClass(String.class);
         verify(store).recordChange(eq(id), eq(17L), fingerprint.capture());
-        verify(store).saveTrainer(new Trainer(ANA, "Ana", "Rojas", true, -1));
-        verify(store).adjustMonth(ANA, DATE, 45);
+        verify(store).saveTrainer(new Trainer(TRAINER_USERNAME, "Ana", "Rojas", true, -1));
+        verify(store).adjustMonth(TRAINER_USERNAME, DATE, 45);
         verify(store).advanceSequence(1);
 
         when(store.fingerprint(id)).thenReturn(Optional.of(fingerprint.getValue()));
@@ -59,22 +59,22 @@ class WorkloadServiceTest {
 
     @Test
     void lateAnaAddKeepsCancellationMarker() {
-        var cancelled = new Workout(17L, ANA, DATE, 45, true);
+        var cancelled = new Workout(17L, TRAINER_USERNAME, DATE, 45, true);
         assertThat(service.apply(UUID.randomUUID(), change(Action.DELETE)).changeInMinutes()).isZero();
         verify(store).addWorkout(cancelled);
 
         when(store.workout(17L)).thenReturn(Optional.of(cancelled));
         assertThat(service.apply(UUID.randomUUID(), change(Action.ADD)).changeInMinutes()).isZero();
-        verify(store, never()).adjustMonth(eq(ANA), eq(DATE), org.mockito.ArgumentMatchers.anyLong());
+        verify(store, never()).adjustMonth(eq(TRAINER_USERNAME), eq(DATE), org.mockito.ArgumentMatchers.anyLong());
     }
 
     @Test
     void cancelsAnaClassAndRejectsConflictingTrainingDetails() {
-        when(store.workout(17L)).thenReturn(Optional.of(new Workout(17L, ANA, DATE, 45, false)));
+        when(store.workout(17L)).thenReturn(Optional.of(new Workout(17L, TRAINER_USERNAME, DATE, 45, false)));
         assertThat(service.apply(UUID.randomUUID(), change(Action.DELETE)).changeInMinutes()).isEqualTo(-45);
         verify(store).cancel(17);
-        verify(store).adjustMonth(ANA, DATE, -45);
-        when(store.workout(17L)).thenReturn(Optional.of(new Workout(17L, ANA, DATE, 60, false)));
+        verify(store).adjustMonth(TRAINER_USERNAME, DATE, -45);
+        when(store.workout(17L)).thenReturn(Optional.of(new Workout(17L, TRAINER_USERNAME, DATE, 60, false)));
         assertThatThrownBy(() -> service.apply(UUID.randomUUID(), change(Action.ADD)))
                 .isInstanceOf(WorkloadConflictException.class);
     }
@@ -82,40 +82,53 @@ class WorkloadServiceTest {
     @Test
     void findsAnaMonthlyMinutesAndHours() {
         when(store.snapshotLoaded()).thenReturn(true);
-        when(store.trainer(ANA)).thenReturn(Optional.of(TRAINER));
-        when(store.months(ANA, DATE.withDayOfMonth(1), DATE.withDayOfMonth(1)))
+        when(store.trainer(TRAINER_USERNAME)).thenReturn(Optional.of(TRAINER));
+        when(store.months(TRAINER_USERNAME, DATE.withDayOfMonth(1), DATE.withDayOfMonth(1)))
                 .thenReturn(List.of(new Month(DATE.withDayOfMonth(1), 165)));
-        var report = service.find(ANA, 2026, 10);
+        var report = service.find(TRAINER_USERNAME, 2026, 10);
         assertThat(report.status()).isEqualTo("ACTIVE");
         assertThat(report.periods()).singleElement().satisfies(period -> {
             assertThat(period.trainingDuration()).isEqualTo(165);
             assertThat(period.trainingHours()).isEqualByComparingTo(new BigDecimal("2.75"));
         });
-        assertThat(service.find(ANA, 2025, null).periods()).isEmpty();
+        assertThat(service.find(TRAINER_USERNAME, 2025, null).periods()).isEmpty();
         assertThatThrownBy(() -> service.find("luz.castro", null, null))
                 .isInstanceOf(WorkloadNotFoundException.class);
     }
 
     @Test
+    void reservesAProfileOperationAcrossTrainersAndRejectsConflictingData() {
+        UUID operation = UUID.randomUUID();
+        when(store.projection()).thenReturn(new WorkloadStore.Projection(-1, null, 0));
+        var fingerprint = org.mockito.ArgumentCaptor.forClass(String.class);
+        assertThat(service.updateProfile(TRAINER_USERNAME, PROFILE, PROFILE.revision(), operation)).isTrue();
+        verify(store).recordProfile(eq(operation), fingerprint.capture());
+        when(store.fingerprint(operation)).thenReturn(Optional.of(fingerprint.getValue()));
+        assertThat(service.updateProfile(TRAINER_USERNAME, PROFILE, PROFILE.revision(), operation)).isFalse();
+        assertThatThrownBy(() -> service.updateProfile("luz.castro", new Profile("Luz", "Castro", true, 5L),
+                5L, operation)).isInstanceOf(WorkloadConflictException.class);
+    }
+
+    @Test
     void validatesFiltersAndWaitsForInitialSnapshot() {
-        assertThatThrownBy(() -> service.find(ANA, null, 10)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> service.find(ANA, null, null)).isInstanceOf(WorkloadNotReadyException.class);
+        assertThatThrownBy(() -> service.find(TRAINER_USERNAME, null, 10)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.find(TRAINER_USERNAME, null, null)).isInstanceOf(WorkloadNotReadyException.class);
     }
 
     @Test
     void appliesOnlyNewProfileRevisionsForAna() {
-        assertThat(service.updateProfile(ANA, PROFILE)).isTrue();
+        assertThat(service.updateProfile(TRAINER_USERNAME, PROFILE)).isTrue();
         verify(store).saveTrainer(TRAINER);
 
-        when(store.trainer(ANA)).thenReturn(Optional.of(TRAINER));
-        assertThat(service.updateProfile(ANA, new Profile("Ana", "Rojas", false, 4L))).isFalse();
-        assertThat(service.updateProfile(ANA, PROFILE)).isFalse();
-        assertThatThrownBy(() -> service.updateProfile(ANA, new Profile("Ana", "Rojas", false, 5L)))
+        when(store.trainer(TRAINER_USERNAME)).thenReturn(Optional.of(TRAINER));
+        assertThat(service.updateProfile(TRAINER_USERNAME, new Profile("Ana", "Rojas", false, 4L))).isFalse();
+        assertThat(service.updateProfile(TRAINER_USERNAME, PROFILE)).isFalse();
+        assertThatThrownBy(() -> service.updateProfile(TRAINER_USERNAME, new Profile("Ana", "Rojas", false, 5L)))
                 .isInstanceOf(WorkloadConflictException.class);
         when(store.projection()).thenReturn(new Projection(6, null, 6));
-        assertThat(service.updateProfile(ANA, new Profile("Ana", "Rojas", false, 6L), 6L)).isFalse();
-        assertThat(service.updateProfile(ANA, new Profile("Ana", "Rojas", false, 7L), 7L)).isFalse();
-        verify(store).saveTrainer(new Trainer(ANA, "Ana", "Rojas", false, 7));
+        assertThat(service.updateProfile(TRAINER_USERNAME, new Profile("Ana", "Rojas", false, 6L), 6L, null)).isFalse();
+        assertThat(service.updateProfile(TRAINER_USERNAME, new Profile("Ana", "Rojas", false, 7L), 7L, null)).isFalse();
+        verify(store).saveTrainer(new Trainer(TRAINER_USERNAME, "Ana", "Rojas", false, 7));
         verify(store).advanceSequence(7);
     }
 
@@ -128,11 +141,11 @@ class WorkloadServiceTest {
         verify(store).markSnapshotLoaded(0, emptyId);
 
         var rebuildId = UUID.randomUUID();
-        var snapshot = new Snapshot(List.of(new SnapshotTrainer(ANA, PROFILE)),
-                List.of(new SnapshotTraining(17L, ANA, DATE, 45)));
+        var snapshot = new Snapshot(List.of(new SnapshotTrainer(TRAINER_USERNAME, PROFILE)),
+                List.of(new SnapshotTraining(17L, TRAINER_USERNAME, DATE, 45)));
         when(store.projection()).thenReturn(new Projection(0, emptyId.toString(), 5L));
         service.replaceProjection(snapshot, rebuildId, 5L);
-        verify(store).addWorkout(new Workout(17L, ANA, DATE, 45, false));
+        verify(store).addWorkout(new Workout(17L, TRAINER_USERNAME, DATE, 45, false));
         verify(store).markSnapshotLoaded(5L, rebuildId);
 
         when(store.projection()).thenReturn(new Projection(5L, rebuildId.toString(), 7L));
@@ -148,8 +161,8 @@ class WorkloadServiceTest {
 
     @Test
     void rejectsSnapshotWithDuplicateOrMissingAna() {
-        var trainer = new SnapshotTrainer(ANA, PROFILE);
-        var training = new SnapshotTraining(17L, ANA, DATE, 45);
+        var trainer = new SnapshotTrainer(TRAINER_USERNAME, PROFILE);
+        var training = new SnapshotTraining(17L, TRAINER_USERNAME, DATE, 45);
         assertThatThrownBy(() -> service.replaceProjection(new Snapshot(List.of(trainer, trainer), List.of())))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> service.replaceProjection(new Snapshot(List.of(), List.of(training))))
@@ -160,6 +173,6 @@ class WorkloadServiceTest {
     }
 
     private static Change change(Action action) {
-        return new Change(17L, ANA, "Ana", "Rojas", true, DATE, 45, action);
+        return new Change(17L, TRAINER_USERNAME, "Ana", "Rojas", true, DATE, 45, action);
     }
 }

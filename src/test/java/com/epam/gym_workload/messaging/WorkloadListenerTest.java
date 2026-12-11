@@ -31,7 +31,7 @@ import static org.mockito.Mockito.when;
 
 class WorkloadListenerTest {
 
-    private static final String ANA = "ana.rojas";
+    private static final String TRAINER_USERNAME = "ana.rojas";
     private static final jakarta.validation.ValidatorFactory VALIDATION = Validation.buildDefaultValidatorFactory();
 
     private final UUID operationId = UUID.randomUUID();
@@ -76,7 +76,7 @@ class WorkloadListenerTest {
                 "profile":{"trainerFirstName":"Ana","trainerLastName":"Rojas","isActive":false,"revision":2}}
                 """.formatted(operationId));
         listener.change(request, session);
-        verify(service).updateProfile(eq(ANA), any(), eq(2L));
+        verify(service).updateProfile(eq(TRAINER_USERNAME), any(), eq(2L), eq(operationId));
     }
 
     @Test
@@ -110,7 +110,7 @@ class WorkloadListenerTest {
     @Test
     void returnsCorrelatedNotReadyResponse() throws Exception {
         when(request.getText()).thenReturn("{\"trainerUsername\":\"ana.rojas\"}");
-        when(service.find(ANA, null, null)).thenThrow(new WorkloadNotReadyException());
+        when(service.find(TRAINER_USERNAME, null, null)).thenThrow(new WorkloadNotReadyException());
         listener.query(request, session);
         assertReply(503);
     }
@@ -118,7 +118,7 @@ class WorkloadListenerTest {
     @Test
     void returnsCorrelatedNotFoundResponse() throws Exception {
         when(request.getText()).thenReturn("{\"trainerUsername\":\"ana.rojas\"}");
-        when(service.find(ANA, null, null)).thenThrow(new WorkloadNotFoundException("Missing trainer"));
+        when(service.find(TRAINER_USERNAME, null, null)).thenThrow(new WorkloadNotFoundException("Missing trainer"));
         listener.query(request, session);
         assertReply(404);
     }

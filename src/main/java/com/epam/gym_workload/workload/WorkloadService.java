@@ -136,14 +136,26 @@ public class WorkloadService {
 
     @Transactional
     public boolean updateProfile(String username, Profile profile) {
-        return updateProfile(username, profile, null);
+        return updateProfile(username, profile, null, null);
     }
 
     @Transactional
-    public boolean updateProfile(String username, Profile profile, Long sequence) {
+    public boolean updateProfile(String username, Profile profile, Long sequence, UUID operationId) {
         store.lockProjection();
         if (covered(sequence)) {
             return false;
+        }
+        String fingerprint = operationId == null ? null : fingerprint(List.of("PROFILE", username,
+                profile.trainerFirstName(), profile.trainerLastName(), profile.isActive().toString(),
+                profile.revision().toString()));
+        if (operationId != null) {
+            var applied = store.fingerprint(operationId);
+            if (applied.isPresent()) {
+                if (!applied.get().equals(fingerprint)) {
+                    throw new WorkloadConflictException("Idempotency key already used for different data");
+                }
+                return false;
+            }
         }
         var prior = store.trainer(username);
         Trainer requested = toTrainer(username, profile);
@@ -152,6 +164,9 @@ public class WorkloadService {
             store.saveTrainer(requested);
         } else if (prior.get().revision() == requested.revision() && !prior.get().equals(requested)) {
             throw new WorkloadConflictException("Profile revision already used for different data");
+        }
+        if (operationId != null) {
+            store.recordProfile(operationId, fingerprint);
         }
         if (sequence != null) {
             store.advanceSequence(sequence);
@@ -223,9 +238,12 @@ public class WorkloadService {
     }
 
     private static String fingerprint(Change value) {
-        List<String> fields = List.of(value.trainingId().toString(), value.trainerUsername(),
+        return fingerprint(List.of(value.trainingId().toString(), value.trainerUsername(),
                 value.trainerFirstName(), value.trainerLastName(), value.isActive().toString(),
-                value.trainingDate().toString(), value.trainingDuration().toString(), value.actionType().name());
+                value.trainingDate().toString(), value.trainingDuration().toString(), value.actionType().name()));
+    }
+
+    private static String fingerprint(List<String> fields) {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             for (String field : fields) {

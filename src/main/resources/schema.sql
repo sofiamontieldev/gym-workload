@@ -39,3 +39,8 @@ create table if not exists workload_change (
     payload_hash char(64) not null,
     foreign key (training_id) references workload_training(training_id)
 );
+
+create table if not exists workload_profile_operation (
+    operation_id char(36) primary key,
+    payload_hash char(64) not null
+);

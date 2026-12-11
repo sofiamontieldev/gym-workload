@@ -65,7 +65,7 @@ class WorkloadListener {
             if (request.change() != null) {
                 service.apply(operationId, request.change(), request.sequence());
             } else {
-                service.updateProfile(request.trainerUsername(), request.profile(), request.sequence());
+                service.updateProfile(request.trainerUsername(), request.profile(), request.sequence(), operationId);
             }
             log.info("JMS queue={} operationId={} result=processed attempt={}", source, operationId, attempt(message));
         } catch (JacksonException exception) {

@@ -6,6 +6,8 @@ Workload receives JSON messages on `workload.changes`. Each message includes:
 - `sequence` is the ID that CRM's database generates for the row in `workload_outbox`, its table of outgoing changes. If the row gets ID `8`, CRM sends `"sequence": 8`.
 - The message carries either `change` to add or cancel a class, or `profile` to update a trainer. A profile update includes `trainerUsername` and uses the same number for `profile.revision` and `sequence`.
 
+The operation ID is shared across class and profile operations for every trainer. Exact retries leave the projection intact. Conflicting reuse yields `CONFLICT`. A rebuild replaces the operation history covered by its cutoff.
+
 When CRM takes a snapshot of its trainers and schedule, it sends the highest outbox ID at that point as the `cutoff`. After Workload applies a snapshot with `cutoff: 8`, it skips late messages with sequence `8` or lower because the snapshot already includes their effects. A message with sequence `9` is newer than that snapshot.
 
 ## Valid messages
