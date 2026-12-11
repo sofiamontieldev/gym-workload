@@ -42,7 +42,8 @@ class WorkloadJmsIT {
             .withEnv("MYSQL_USER", "gym_workload")
             .withEnv("MYSQL_PASSWORD", ClassicBroker.PASSWORD)
             .withExposedPorts(3306)
-            .waitingFor(Wait.forLogMessage(".*ready for connections.*port: 3306.*\\n", 1));
+            .waitingFor(Wait.forLogMessage(".*ready for connections.*port: 3306.*\\n", 1)
+                    .withStartupTimeout(java.time.Duration.ofSeconds(120)));
 
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry registry) {
